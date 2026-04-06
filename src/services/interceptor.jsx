@@ -35,6 +35,10 @@ axiosClient.interceptors.response.use(
     return response.data.result;
   },
   (error) => {
+    const cfg = error.config;
+    const silent =
+      cfg?.silentGlobalError === true || cfg?.metadata?.silent === true;
+
     if (
       typeof error.response !== "undefined" &&
       typeof error.response.config !== "undefined" &&
@@ -49,41 +53,43 @@ axiosClient.interceptors.response.use(
       }
     }
 
-    if (
-      !!error.response &&
-      !!error.response.data.error &&
-      !!error.response.data.error.message &&
-      error.response.data.error.details
-    ) {
-      notification.error({
-        message: error.response.data.error.message,
-        description: error.response.data.error.details,
-        placement: "bottomRight",
-      });
-    } else if (
-      !!error.response &&
-      !!error.response.data.error &&
-      !!error.response.data.error.message
-    ) {
-      notification.error({
-        message: "Lỗi",
-        description: error.response.data.error.message,
-        placement: "bottomRight",
-      });
-    } else if (!error.response) {
-      notification.error({
-        message: "Lỗi",
-        description: "Lỗi kết nối",
-        placement: "bottomRight",
-      });
-    }
+    if (!silent) {
+      if (
+        !!error.response &&
+        !!error.response.data.error &&
+        !!error.response.data.error.message &&
+        error.response.data.error.details
+      ) {
+        notification.error({
+          message: error.response.data.error.message,
+          description: error.response.data.error.details,
+          placement: "bottomRight",
+        });
+      } else if (
+        !!error.response &&
+        !!error.response.data.error &&
+        !!error.response.data.error.message
+      ) {
+        notification.error({
+          message: "Lỗi",
+          description: error.response.data.error.message,
+          placement: "bottomRight",
+        });
+      } else if (!error.response) {
+        notification.error({
+          message: "Lỗi",
+          description: "Lỗi kết nối",
+          placement: "bottomRight",
+        });
+      }
 
-    if (!!error.response && error.response.status === 401) {
-      notification.error({
-        message: "Lỗi",
-        description: error.response.data.message,
-        placement: "bottomRight",
-      });
+      if (!!error.response && error.response.status === 401) {
+        notification.error({
+          message: "Lỗi",
+          description: error.response.data.message,
+          placement: "bottomRight",
+        });
+      }
     }
 
     if (error && error.response && error.response.data) {

@@ -5,16 +5,166 @@ import {
   Button,
   Checkbox,
   Col,
+  Empty,
   Form,
   Input,
   Pagination,
   Row,
   Slider,
+  Spin,
 } from "antd";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import {
+  collectCategoryIdsForProducts,
+  getCategoryByUrl,
+  unwrapCategoryPayload,
+} from "../services/categoryService";
+import {
+  getProductByCategory,
+  mapProductListItem,
+  normalizeProductListResponse,
+} from "../services/productService";
+
+const PAGE_SIZE = 9;
+
+const DEMO_FALLBACK_PRODUCTS = [
+  {
+    key: "d1",
+    title: "Food Wrap",
+    sku: "036897488221-2",
+    productUrl: "/product/food-wrap",
+    image: "/images/website/product-list_1.png",
+  },
+  {
+    key: "d2",
+    title: "Overlock Jumbo bag",
+    sku: "036897488221-3",
+    productUrl: "/product/overlock-jumbo-bag",
+    image: "/images/website/product-list_2.png",
+  },
+  {
+    key: "d3",
+    title: "Food Wrap",
+    sku: "036897488221-4",
+    productUrl: "/product/food-wrap",
+    image: "/images/website/product-list_1.png",
+  },
+  {
+    key: "d4",
+    title: "Overlock Jumbo bag",
+    sku: "036897488221-5",
+    productUrl: "/product/overlock-jumbo-bag",
+    image: "/images/website/product-list_2.png",
+  },
+  {
+    key: "d5",
+    title: "Food Wrap",
+    sku: "036897488221-6",
+    productUrl: "/product/food-wrap",
+    image: "/images/website/product-list_1.png",
+  },
+  {
+    key: "d6",
+    title: "Overlock Jumbo bag",
+    sku: "036897488221-7",
+    productUrl: "/product/overlock-jumbo-bag",
+    image: "/images/website/product-list_2.png",
+  },
+];
+
+function titleFromSlug(slug) {
+  if (!slug) return "Category";
+  return slug
+    .replace(/-/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
 function Category() {
+  const { url: categoryUrlParam } = useParams();
+
+  const slug = useMemo(() => {
+    if (!categoryUrlParam) return "";
+    try {
+      return decodeURIComponent(categoryUrlParam);
+    } catch {
+      return categoryUrlParam;
+    }
+  }, [categoryUrlParam]);
+
+  const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [products, setProducts] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [categoryTitle, setCategoryTitle] = useState("");
+  const slugRef = useRef(slug);
+
+  useEffect(() => {
+    if (!slug) {
+      setLoading(false);
+      setProducts([]);
+      setTotal(0);
+      setCategoryTitle("");
+      slugRef.current = slug;
+      return;
+    }
+
+    const slugChanged = slugRef.current !== slug;
+    slugRef.current = slug;
+    if (slugChanged) {
+      setPage(1);
+    }
+    const pageToFetch = slugChanged ? 1 : page;
+
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const catRaw = await getCategoryByUrl(slug, "en");
+        if (cancelled) return;
+        const cat = unwrapCategoryPayload(catRaw);
+        let ids = collectCategoryIdsForProducts(cat);
+        const singleId = cat?.id ?? cat?.categoryId;
+        if (!ids.length && singleId != null) {
+          ids = [singleId];
+        }
+
+        const name =
+          cat?.name ??
+          cat?.title ??
+          cat?.categoryName ??
+          titleFromSlug(slug);
+        setCategoryTitle(name);
+
+        const prodRaw = await getProductByCategory({
+          ids,
+          page: pageToFetch,
+          pageSize: PAGE_SIZE,
+          lang: "en",
+        });
+        if (cancelled) return;
+        const { items, total: t } = normalizeProductListResponse(prodRaw);
+        const rows = items.map(mapProductListItem);
+        setProducts(rows);
+        setTotal(t);
+      } catch {
+        if (!cancelled) {
+          setCategoryTitle(titleFromSlug(slug));
+          setProducts(DEMO_FALLBACK_PRODUCTS);
+          setTotal(DEMO_FALLBACK_PRODUCTS.length);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, page]);
+
+  const displayTitle = categoryTitle || titleFromSlug(slug);
+  const breadcrumbLabel = displayTitle;
   // Bỏ cmt nếu bạn sử dụng phần này
   // const { productCategory } = useSelector((state) => state.category);
 
@@ -115,13 +265,19 @@ function Category() {
                         ),
                       },
                       {
-                        title: <span className="active-bread">Packaging</span>,
+                        title: (
+                          <span className="active-bread">
+                            {slug ? breadcrumbLabel : "Category"}
+                          </span>
+                        ),
                       },
                     ]}
                     id="breadcrumb"
                   />
 
-                  <h2 className="_5xfq _1kly">Packaging</h2>
+                  <h2 className="_5xfq _1kly">
+                    {slug ? displayTitle : "Products by category"}
+                  </h2>
                   <div className="_7vyg">
                     <p>
                       All our products are under absolute supervision, from raw
@@ -234,252 +390,97 @@ function Category() {
               </Col>
 
               <Col span={18}>
-                <div className="_7mkr">
-                  <h2 className="_3rac">Consumer Packaging</h2>
-                </div>
-                <div className="products">
-                  <div className="col has-hover product">
-                    <div className="col-inner">
-                      <div className="box-product has-hover">
-                        <div className="box-image customer-box-image-product">
-                          <a href="#" className="_1gqs block image-zoom">
-                            <img
-                              src="/images/website/product-list_1.png"
-                              className="_8wjh"
-                            />
-                          </a>
-                        </div>
-                        <div className="box-text box-text-products text-left">
-                          <div className="title-wrapper">
-                            <h4 className="product-title">
-                              <a href="#" className="product_link">
-                                Food Wrap
-                              </a>
-                            </h4>
-                            <p className="sku">
-                              SKU: <span>036897488221-2</span>
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+                {!slug ? (
+                  <Empty
+                    description="Chọn danh mục từ trang All Products để xem sản phẩm."
+                    style={{ marginTop: 48 }}
+                  >
+                    <Link to="/all-product">All Products</Link>
+                  </Empty>
+                ) : (
+                  <>
+                    <div className="_7mkr">
+                      <h2 className="_3rac">{displayTitle}</h2>
                     </div>
-                  </div>
-                  <div className="col has-hover product">
-                    <div className="col-inner">
-                      <div className="box-product has-hover">
-                        <div className="box-image customer-box-image-product">
-                          <a href="#" className="_1gqs block image-zoom">
-                            <img
-                              src="/images/website/product-list_2.png"
-                              className="_8wjh"
-                            />
-                          </a>
-                        </div>
-                        <div className="box-text box-text-products text-left">
-                          <div className="title-wrapper">
-                            <h4 className="product-title">
-                              <a href="#" className="product_link">
-                                Overlock Jumbo bag
-                              </a>
-                            </h4>
-                            <p className="sku">
-                              SKU: <span>036897488221-2</span>
-                            </p>
-                          </div>
-                        </div>
+                    {loading ? (
+                      <div
+                        style={{
+                          textAlign: "center",
+                          padding: "64px 0",
+                        }}
+                      >
+                        <Spin size="large" />
                       </div>
-                    </div>
-                  </div>
-                  <div className="col has-hover product">
-                    <div className="col-inner">
-                      <div className="box-product has-hover">
-                        <div className="box-image customer-box-image-product">
-                          <a href="#" className="_1gqs block image-zoom">
-                            <img
-                              src="/images/website/product-list_1.png"
-                              className="_8wjh"
-                            />
-                          </a>
+                    ) : products.length === 0 ? (
+                      <Empty description="Không có sản phẩm trong danh mục này." />
+                    ) : (
+                      <>
+                        <div className="category-product-grid">
+                          <Row gutter={[20, 20]}>
+                            {products.map((p) => {
+                              const hasProductLink =
+                                p.productUrl && p.productUrl !== "#";
+                              return (
+                                <Col
+                                  key={p.key}
+                                  xs={24}
+                                  sm={12}
+                                  md={8}
+                                  lg={8}
+                                >
+                                  <div className="product-grid-card">
+                                    <div className="product-grid-card__image-wrap image-zoom has-hover">
+                                      {hasProductLink ? (
+                                        <Link
+                                          to={p.productUrl}
+                                          className="product-grid-card__image-link block"
+                                        >
+                                          <img
+                                            src={p.image}
+                                            alt={p.title}
+                                            className="product-grid-card__img"
+                                          />
+                                        </Link>
+                                      ) : (
+                                        <img
+                                          src={p.image}
+                                          alt={p.title}
+                                          className="product-grid-card__img"
+                                        />
+                                      )}
+                                    </div>
+                                    <div className="product-grid-card__body">
+                                      <div className="product-grid-card__title">
+                                        {hasProductLink ? (
+                                          <Link to={p.productUrl}>
+                                            {p.title}
+                                          </Link>
+                                        ) : (
+                                          <span>{p.title}</span>
+                                        )}
+                                      </div>
+                                      <div className="product-grid-card__sku">
+                                        SKU: {p.sku}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </Col>
+                              );
+                            })}
+                          </Row>
                         </div>
-                        <div className="box-text box-text-products text-left">
-                          <div className="title-wrapper">
-                            <h4 className="product-title">
-                              <a href="#" className="product_link">
-                                Food Wrap
-                              </a>
-                            </h4>
-                            <p className="sku">
-                              SKU: <span>036897488221-2</span>
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="col has-hover product">
-                    <div className="col-inner">
-                      <div className="box-product has-hover">
-                        <div className="box-image customer-box-image-product">
-                          <a href="#" className="_1gqs block image-zoom">
-                            <img
-                              src="/images/website/product-list_2.png"
-                              className="_8wjh"
-                            />
-                          </a>
-                        </div>
-                        <div className="box-text box-text-products text-left">
-                          <div className="title-wrapper">
-                            <h4 className="product-title">
-                              <a href="#" className="product_link">
-                                Overlock Jumbo bag
-                              </a>
-                            </h4>
-                            <p className="sku">
-                              SKU: <span>036897488221-2</span>
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="col has-hover product">
-                    <div className="col-inner">
-                      <div className="box-product has-hover">
-                        <div className="box-image customer-box-image-product">
-                          <a href="#" className="_1gqs block image-zoom">
-                            <img
-                              src="/images/website/product-list_2.png"
-                              className="_8wjh"
-                            />
-                          </a>
-                        </div>
-                        <div className="box-text box-text-products text-left">
-                          <div className="title-wrapper">
-                            <h4 className="product-title">
-                              <a href="#" className="product_link">
-                                Overlock Jumbo bag
-                              </a>
-                            </h4>
-                            <p className="sku">
-                              SKU: <span>036897488221-2</span>
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="col has-hover product">
-                    <div className="col-inner">
-                      <div className="box-product has-hover">
-                        <div className="box-image customer-box-image-product">
-                          <a href="#" className="_1gqs block image-zoom">
-                            <img
-                              src="/images/website/product-list_1.png"
-                              className="_8wjh"
-                            />
-                          </a>
-                        </div>
-                        <div className="box-text box-text-products text-left">
-                          <div className="title-wrapper">
-                            <h4 className="product-title">
-                              <a href="#" className="product_link">
-                                Food Wrap
-                              </a>
-                            </h4>
-                            <p className="sku">
-                              SKU: <span>036897488221-2</span>
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="col has-hover product">
-                    <div className="col-inner">
-                      <div className="box-product has-hover">
-                        <div className="box-image customer-box-image-product">
-                          <a href="#" className="_1gqs block image-zoom">
-                            <img
-                              src="/images/website/product-list_2.png"
-                              className="_8wjh"
-                            />
-                          </a>
-                        </div>
-                        <div className="box-text box-text-products text-left">
-                          <div className="title-wrapper">
-                            <h4 className="product-title">
-                              <a href="#" className="product_link">
-                                Overlock Jumbo bag
-                              </a>
-                            </h4>
-                            <p className="sku">
-                              SKU: <span>036897488221-2</span>
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="col has-hover product">
-                    <div className="col-inner">
-                      <div className="box-product has-hover">
-                        <div className="box-image customer-box-image-product">
-                          <a href="#" className="_1gqs block image-zoom">
-                            <img
-                              src="/images/website/product-list_1.png"
-                              className="_8wjh"
-                            />
-                          </a>
-                        </div>
-                        <div className="box-text box-text-products text-left">
-                          <div className="title-wrapper">
-                            <h4 className="product-title">
-                              <a href="#" className="product_link">
-                                Food Wrap
-                              </a>
-                            </h4>
-                            <p className="sku">
-                              SKU: <span>036897488221-2</span>
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="col has-hover product">
-                    <div className="col-inner">
-                      <div className="box-product has-hover">
-                        <div className="box-image customer-box-image-product">
-                          <a href="#" className="_1gqs block image-zoom">
-                            <img
-                              src="/images/website/product-list_2.png"
-                              className="_8wjh"
-                            />
-                          </a>
-                        </div>
-                        <div className="box-text box-text-products text-left">
-                          <div className="title-wrapper">
-                            <h4 className="product-title">
-                              <a href="#" className="product_link">
-                                Overlock Jumbo bag
-                              </a>
-                            </h4>
-                            <p className="sku">
-                              SKU: <span>036897488221-2</span>
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <Pagination
-                  defaultCurrent={1}
-                  total={27}
-                  defaultPageSize={9}
-                  className="pagination-cntt"
-                />
+                        <Pagination
+                          current={page}
+                          total={total}
+                          pageSize={PAGE_SIZE}
+                          onChange={setPage}
+                          className="pagination-cntt"
+                          hideOnSinglePage={total <= PAGE_SIZE}
+                        />
+                      </>
+                    )}
+                  </>
+                )}
               </Col>
             </Row>
           </div>
